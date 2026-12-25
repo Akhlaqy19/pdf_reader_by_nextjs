@@ -1,25 +1,20 @@
-"use client"
+"use client";
 
-import React, {useState, useEffect} from "react";
-import {useTheme} from "next-themes";
+import React, { useEffect, useState } from "react";
+import { useTheme } from "next-themes";
 import Image from "next/image";
-import {FiSun, FiMoon} from "react-icons/fi";
-
-import {styled} from "@mui/material/styles";
+import { styled } from "@mui/material/styles";
 import Switch from "@mui/material/Switch";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import FormGroup from "@mui/material/FormGroup";
 
-
-const StyledSwitch = styled(Switch)(({theme}) => {
-// آدرس آیکون‌ها (مطمئن شو که در مسیر public یا یک مسیر قابل دسترس باشن)
+const StyledSwitch = styled(Switch)(({ theme }) => {
     const sunIcon = "/icons/theme/sun-icon.svg";
     const moonIcon = "/icons/theme/moon-icon.svg";
     const thumbSize = 20;
     const trackWidth = 48;
     const trackHeight = 28;
-    const travelDistance = trackWidth - thumbSize - 8; // 4px padding از هر طرف
-    // theme.
+    const travelDistance = trackWidth - thumbSize - 8; // 4px padding on each side
 
     return {
         width: trackWidth,
@@ -27,7 +22,7 @@ const StyledSwitch = styled(Switch)(({theme}) => {
         padding: 0,
 
         "& .MuiSwitch-switchBase": {
-            padding: 4, // padding برای thumb
+            padding: 4,
             transitionDuration: "150ms",
 
             "&.Mui-checked": {
@@ -72,69 +67,72 @@ const StyledSwitch = styled(Switch)(({theme}) => {
     };
 });
 
-export default function ThemeSwitch() {
-    // const [themeChecked, setChecked] = useState(false);
-
-    const [mounted, setMounted] = useState(false);
-    const {theme, setTheme, resolvedTheme} = useTheme();
-
-    useEffect(() => setMounted(true), [])
-    if (!mounted) return (
-        <Image
-            src="data:image/svg+xml;base64,PHN2ZyBzdHJva2U9IiNGRkZGRkYiIGZpbGw9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iMCIgdmlld0JveD0iMCAwIDI0IDI0IiBoZWlnaHQ9IjIwMHB4IiB3aWR0aD0iMjAwcHgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjIwIiB4PSIyIiB5PSIyIiBmaWxsPSJub25lIiBzdHJva2Utd2lkdGg9IjIiIHJ4PSIyIj48L3JlY3Q+PC9zdmc+Cg=="
-            width={36}
-            height={36}
-            sizes="36x36"
-            alt="Loading Light/Dark Toggle"
-            priority={false}
-            title="Loading Light/Dark Toggle"
-        />
-    )
-
-    const playToggleSound = () => {
-        // ایجاد صدای کوتاه و ریز
-        const audioContext = new window.AudioContext();
+const playToggleSound = () => {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const audioContext = new AudioCtx();
         const oscillator = audioContext.createOscillator();
         const gainNode = audioContext.createGain();
 
         oscillator.connect(gainNode);
         gainNode.connect(audioContext.destination);
 
-        oscillator.frequency.setValueAtTime(500, audioContext.currentTime); // فرکانس بالا برای صدای ریز
+        oscillator.frequency.setValueAtTime(500, audioContext.currentTime);
         oscillator.type = "sine";
 
-        gainNode.gain.setValueAtTime(0.05, audioContext.currentTime); // صدای آرام
-        gainNode.gain.exponentialRampToValueAtTime(
-            0.01,
-            audioContext.currentTime + 0.1
-        );
+        gainNode.gain.setValueAtTime(0.05, audioContext.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
 
         oscillator.start(audioContext.currentTime);
-        oscillator.stop(audioContext.currentTime + 0.1); // مدت زمان کوتاه
-    };
+        oscillator.stop(audioContext.currentTime + 0.1);
+        oscillator.onended = () => {
+            audioContext.close?.().catch(() => {});
+        };
+    } catch {
+        // Sound is optional.
+    }
+};
 
-    const handleChange = (event) => {
+export default function ThemeSwitch() {
+    const [mounted, setMounted] = useState(false);
+    const { setTheme, resolvedTheme } = useTheme();
 
-        setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')
-        const newTheme = event.target.checked ? "dark" : "light";
-        console.log('Switching theme to:', newTheme);
+    useEffect(() => setMounted(true), []);
 
+    if (!mounted) {
+        return (
+            <Image
+                src="data:image/svg+xml;base64,PHN2ZyBzdHJva2U9IiNGRkZGRkYiIGZpbGw9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iMCIgdmlld0JveD0iMCAwIDI0IDI0IiBoZWlnaHQ9IjIwMHB4IiB3aWR0aD0iMjAwcHgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjIwIiB4PSIyIiB5PSIyIiBmaWxsPSJub25lIiBzdHJva2Utd2lkdGg9IjIiIHJ4PSIyIj48L3JlY3Q+PC9zdmc+Cg=="
+                width={36}
+                height={36}
+                sizes="36x36"
+                alt="Loading Light/Dark Toggle"
+                priority={false}
+                title="Loading Light/Dark Toggle"
+            />
+        );
+    }
+
+    const isDark = resolvedTheme === "dark";
+
+    const handleChange = () => {
+        setTheme(isDark ? "light" : "dark");
         playToggleSound();
     };
 
     return (
-        <>
-            <FormGroup>
-                <FormControlLabel
-                    control={
-                        <StyledSwitch
-                            checked={resolvedTheme === 'dark'}
-                            onChange={handleChange}
-                        />
-                    }
-                    label=""
-                />
-            </FormGroup>
-        </>
-    )
+        <FormGroup>
+            <FormControlLabel
+                control={
+                    <StyledSwitch
+                        checked={isDark}
+                        onChange={handleChange}
+                        inputProps={{ "aria-label": "تغییر حالت روشن و تاریک" }}
+                    />
+                }
+                label=""
+            />
+        </FormGroup>
+    );
 }

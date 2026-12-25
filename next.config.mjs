@@ -1,41 +1,23 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // devIndicators: {
-  //   buildActivity: false,
-  // },
-
-  // devIndicators: {
-  //   buildActivityPosition: "bottom-right",
-  // },
-
-  // darkMode: "class",
   reactStrictMode: true,
-  // غیرفعال کردن کش برای development
-  // ...(process.env.NODE_ENV === 'development' && {
-  //   onDemandEntries: {
-  //     maxInactiveAge: 0,
-  //     pagesBufferLength: 0,
-  //   },
-  // }),
-  // experimental: {
-  //   ...(process.env.NODE_ENV === 'development' && {
-  //     isrMemoryCacheSize: 0, // غیرفعال کردن ISR cache
-  //   }),
-  // },
   webpack(config) {
     config.module.rules.push({
-      test: /\.svg$/,
+      test: /\.svg$/i,
+      issuer: /\.[jt]sx?$/,
       use: ["@svgr/webpack"],
     });
 
     return config;
   },
   images: {
+    // Images are served from the remote book CDN as-is; no optimizer server needed.
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",
         hostname: "lib.rafed.net",
-        pathname: "/fonts/**",
+        pathname: "/Books/**",
       },
       {
         protocol: "https",
@@ -45,7 +27,7 @@ const nextConfig = {
       {
         protocol: "https",
         hostname: "lib.rafed.net",
-        pathname: "/Books/**",
+        pathname: "/fonts/**",
       },
     ],
   },

@@ -1,7 +1,12 @@
 "use client";
-import React, { useContext, useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { PageContext, BookData } from "@/contexts/main";
-import { convertEnglishToArabic } from "@/utils/numberConverter";
+import {
+  convertArabicToEnglish,
+  convertEnglishToArabic,
+  stepZoom,
+} from "@/utils/numberConverter";
+import ZoomInput from "@/components/ZoomInput";
 
 import Forward from "@/public/icons/setting-tools-icons/forward.svg";
 import Backward from "@/public/icons/setting-tools-icons/backward.svg";
@@ -15,10 +20,9 @@ export default function ZoomTool() {
     zoom,
     setZoom,
     setIsInputFocused,
-    applyZoom,
   } = useContext(PageContext);
   const { bookData } = useContext(BookData);
-  const totalPages = bookData?.pages || 1;
+  const totalPages = Number(bookData?.pages) || 1;
 
   const [inputValue, setInputValue] = useState("");
 
@@ -26,108 +30,105 @@ export default function ZoomTool() {
     setInputValue(convertEnglishToArabic(currentPage));
   }, [currentPage]);
 
-  const prevZoomRef = useRef(zoom);
-  useEffect(() => {
-    if (zoom && zoom !== prevZoomRef.current) {
-      applyZoom();
-      prevZoomRef.current = zoom;
-    }
-  }, [zoom, applyZoom]);
-
-  const convertArabicToEnglish = (arabicNumber) => {
-    const englishNumbers = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
-    const arabicNumbers = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
-    return String(arabicNumber).replace(/[٠-٩]/g, digit => englishNumbers[arabicNumbers.indexOf(digit)]);
-  };
-
-  // robust manual navigation: use pdfNavigator API if available, else fallback to setCurrentPage & history
+  // Navigate through the single navigation entry-point provided by PageWrapper.
+  // It handles range loading, scrolling and keeping the URL in sync.
   const manualGoTo = async (page) => {
-    const p = Math.max(1, Math.min(totalPages, Number(page) || 1));
+    const target = Math.max(1, Math.min(totalPages, Number(page) || 1));
+
     if (window.pdfNavigator && typeof window.pdfNavigator.goTo === "function") {
       try {
-        await window.pdfNavigator.goTo(p);
-      } catch (e) {
-        console.warn("pdfNavigator.goTo failed, fallback", e);
-        setCurrentPage(p);
-        const id = bookData?.id;
-        if (id) window.history.replaceState(null, "", `/book/${id}?page=${p}`);
+        await window.pdfNavigator.goTo(target);
+        return;
+      } catch (error) {
+        console.warn("pdfNavigator.goTo failed, falling back", error);
       }
-    } else {
-      setCurrentPage(p);
-      const id = bookData?.id;
-      if (id) window.history.replaceState(null, "", `/book/${id}?page=${p}`);
     }
+
+    setCurrentPage(target);
+    const id = bookData?.id;
+    if (id) window.history.replaceState(null, "", `/book/${id}?page=${target}`);
   };
 
-  const handleInputChange = (e) => setInputValue(e.target.value);
   const handleInputCommit = () => {
-    const english = convertArabicToEnglish(inputValue);
+    const english = convertArabicToEnglish(inputValue).trim();
     const page = parseInt(english, 10);
-    if (!isNaN(page) && page >= 1 && page <= totalPages) {
+
+    if (!Number.isNaN(page) && page >= 1 && page <= totalPages) {
       manualGoTo(page);
+      setInputValue(convertEnglishToArabic(page));
     } else {
       setInputValue(convertEnglishToArabic(currentPage));
     }
     setIsInputFocused(false);
   };
 
-  const zoomSteps = [50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200];
-
   return (
-    <div className="md:flex max-md:hidden flex-1 items-center divide-x-2 divide-secondary-gray text-black dark:text-white">
-      <div className="flex items-center pl-6 divide-x-2 divide-secondary-gray">
+    <div className="flex flex-1 items-center divide-x-2 divide-secondary-gray text-black dark:text-white max-md:hidden">
+      <div className="flex items-center divide-x-2 divide-secondary-gray pl-6">
         <div className="flex items-center gap-x-4.5 pl-1.5">
-          <div className="cursor-pointer" onClick={() => manualGoTo(Math.min(currentPage + 1, totalPages))}>
+          <button
+            type="button"
+            aria-label="صفحه بعد"
+            className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+            disabled={currentPage >= totalPages}
+            onClick={() => manualGoTo(Math.min(currentPage + 1, totalPages))}
+          >
             <Forward />
-          </div>
-          <div>
-            <span className="text-xl font-irancell font-semibold">{convertEnglishToArabic(totalPages)}</span>
-          </div>
+          </button>
+          <span className="text-xl font-irancell font-semibold">
+            {convertEnglishToArabic(totalPages)}
+          </span>
         </div>
 
         <div className="flex items-center gap-x-3 pr-1.5">
           <input
             type="text"
-            className="w-11 h-7.5 text-center rounded-lg inset-shadow-input text-black dark:text-white"
+            inputMode="numeric"
+            aria-label="شماره صفحه"
+            className="h-7.5 w-11 rounded-lg text-center text-black inset-shadow-input dark:text-white"
             value={inputValue}
-            onChange={handleInputChange}
-            onKeyDown={(e) => { if (e.key === "Enter") handleInputCommit(); }}
+            onChange={(e) => setInputValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                e.currentTarget.blur();
+              }
+            }}
             onBlur={handleInputCommit}
             onFocus={() => setIsInputFocused(true)}
-            max={totalPages}
           />
-          <div className="cursor-pointer" onClick={() => manualGoTo(Math.max(currentPage - 1, 1))}>
+          <button
+            type="button"
+            aria-label="صفحه قبل"
+            className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+            disabled={currentPage <= 1}
+            onClick={() => manualGoTo(Math.max(currentPage - 1, 1))}
+          >
             <Backward />
-          </div>
+          </button>
         </div>
       </div>
 
       <div className="flex items-center gap-x-3 pr-6">
-        <div className="cursor-pointer" onClick={() => setZoom((prev) => {
-          const nextIndex = zoomSteps.indexOf(prev) + 1;
-          return nextIndex < zoomSteps.length ? zoomSteps[nextIndex] : prev;
-        })}>
+        <button
+          type="button"
+          aria-label="افزایش بزرگنمایی"
+          className="cursor-pointer"
+          onClick={() => setZoom((prev) => stepZoom(prev, 1))}
+        >
           <Plus />
-        </div>
+        </button>
 
-        <input
-          type="text"
-          onChange={(e) => {
-            const english = convertArabicToEnglish(e.target.value.replace("%", ""));
-            const z = parseInt(english, 10);
-            if (e.target.value === "") setZoom(50);
-            else if (!Number.isNaN(z) && z > 0 && z <= 200) setZoom(z);
-          }}
-          value={convertEnglishToArabic(zoom ?? "") + "%"}
-          className="w-13.5 h-7.5 text-center font-bold rounded-lg inset-shadow-input text-black dark:text-white"
-        />
+        <ZoomInput className="h-7.5 w-13.5 rounded-lg text-center font-bold text-black inset-shadow-input dark:text-white" />
 
-        <div className="cursor-pointer" onClick={() => setZoom((prev) => {
-          const prevIndex = zoomSteps.indexOf(prev) - 1;
-          return prevIndex >= 0 ? zoomSteps[prevIndex] : prev;
-        })}>
+        <button
+          type="button"
+          aria-label="کاهش بزرگنمایی"
+          className="cursor-pointer"
+          onClick={() => setZoom((prev) => stepZoom(prev, -1))}
+        >
           <Minus />
-        </div>
+        </button>
       </div>
     </div>
   );

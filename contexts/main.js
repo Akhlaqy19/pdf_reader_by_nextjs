@@ -30,6 +30,8 @@ const initBookData = {
     download_types: {
         doc: "",
     },
+    parts: [],
+    indexes: [],
     category: {
         id: 0,
         title: "",
@@ -62,13 +64,77 @@ export function DataProviders({children}) {
     const [pagesCache, setPagesCache] = useState({});
     const [searchHighlight, setSearchHighlight] = useState('');
     const [fullBookContent, setFullBookContent] = useState([]);
+    const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
     const [applyZoom, setApplyZoom] = useState(() => () => {
     });
 
+    // Single source of truth for opening/closing sidebar panels.
+    // The menu panel is permanent (always at least visible underneath),
+    // other panels open on top of it, one at a time.
+    const togglePanel = (panelId) => {
+        setPanels((prev) => {
+            const target = prev.find((p) => p.id === panelId);
+            if (!target) return prev;
+
+            const maxZ = Math.max(0, ...prev.map((p) => Number(p.zIndex) || 0));
+
+            if (target.isPermanent) {
+                const alreadyOnTop =
+                    target.isOpened &&
+                    prev.every((p) => p.id === panelId || !p.isOpened);
+                if (alreadyOnTop) return prev;
+
+                return prev.map((p) => {
+                    if (p.id === panelId) {
+                        return { ...p, isOpened: true, zIndex: maxZ + 1 };
+                    }
+                    if (p.isPermanent) {
+                        return { ...p, isOpened: true };
+                    }
+                    return { ...p, isOpened: false, zIndex: 0 };
+                });
+            }
+
+            // Clicking the currently top-most open panel closes it,
+            // revealing the permanent menu panel underneath.
+            if (target.isOpened && (Number(target.zIndex) || 0) >= maxZ) {
+                return prev.map((p) =>
+                    p.id === panelId ? { ...p, isOpened: false, zIndex: 0 } : p
+                );
+            }
+
+            return prev.map((p) => {
+                if (p.id === panelId) {
+                    return { ...p, isOpened: true, zIndex: maxZ + 1 };
+                }
+                if (p.isPermanent) {
+                    return { ...p, isOpened: true };
+                }
+                return { ...p, isOpened: false, zIndex: 0 };
+            });
+        });
+    };
+
+    const closePanel = (panelId) => {
+        setPanels((prev) =>
+            prev.map((p) =>
+                p.id === panelId ? { ...p, isOpened: false, zIndex: 0 } : p
+            )
+        );
+    };
 
     return (
         <BookData.Provider value={{bookData, setBookData}}>
-            <SelectedPanel.Provider value={{panels, setPanels}}>
+            <SelectedPanel.Provider
+                value={{
+                    panels,
+                    setPanels,
+                    togglePanel,
+                    closePanel,
+                    isMobileSidebarOpen,
+                    setIsMobileSidebarOpen,
+                }}
+            >
                 <PageContext.Provider
                     value={{
                         currentPage,

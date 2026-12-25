@@ -1,8 +1,12 @@
 "use client";
 import React, { useContext, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { BookData, PageContext, SelectedPanel } from "@/contexts/main";
-import { convertEnglishToArabic } from "@/utils/numberConverter";
+import {
+  convertArabicToEnglish,
+  convertEnglishToArabic,
+  stepZoom,
+} from "@/utils/numberConverter";
+import ZoomInput from "@/components/ZoomInput";
 
 import Forward from "@/public/icons/setting-tools-icons/forward.svg";
 import Backward from "@/public/icons/setting-tools-icons/backward.svg";
@@ -15,213 +19,187 @@ import SearchIcon from "@/public/icons/tools-icons/search.svg";
 import SettingIcon from "@/public/icons/tools-icons/setting.svg";
 
 export default function BottomTool() {
-  const router = useRouter();
   const {
     currentPage,
     setCurrentPage,
     zoom,
     setZoom,
     setIsInputFocused,
-    applyZoom,
   } = useContext(PageContext);
   const { bookData } = useContext(BookData);
-  const totalPages = bookData?.pages || 1;
+  const totalPages = Number(bookData?.pages) || 1;
+  const { togglePanel, setIsMobileSidebarOpen } = useContext(SelectedPanel);
 
   const [inputValue, setInputValue] = useState("");
   const [selectedItem, setSelectedItem] = useState("");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const { panels, setPanels } = useContext(SelectedPanel);
 
   useEffect(() => {
     setInputValue(convertEnglishToArabic(currentPage));
   }, [currentPage]);
 
-  useEffect(() => {
-    if (zoom) {
-      applyZoom();
-    }
-  }, [zoom, applyZoom]);
-
-  const convertArabicToEnglish = (arabicNumber) => {
-    const englishNumbers = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
-    const arabicNumbers = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
-    return String(arabicNumber).replace(/[٠-٩]/g, (digit) => englishNumbers[arabicNumbers.indexOf(digit)]);
-  };
-
-  const handlePageChange = (e) => {
-    if (e.key === "Enter") {
-      handlePageBlur();
-    }
-    setInputValue(e.target.value);
-  };
-
-  const handlePageBlur = () => {
-    const englishValue = convertArabicToEnglish(inputValue);
+  const commitPageInput = () => {
+    const englishValue = convertArabicToEnglish(inputValue).trim();
     const page = parseInt(englishValue, 10);
 
-    if (page >= 1 && page <= totalPages) {
+    if (!Number.isNaN(page) && page >= 1 && page <= totalPages) {
       setCurrentPage(page);
+      setInputValue(convertEnglishToArabic(page));
     } else {
       setInputValue(convertEnglishToArabic(currentPage));
     }
     setIsInputFocused(false);
   };
 
-  const handleZoomChange = (e) => {
-    const englishValue = convertArabicToEnglish(e.target.value.replace("%", ""));
-    const zoomValue = parseInt(englishValue, 10);
-
-    if (e.target.value === "") {
-      setZoom(50);
-    } else if (zoomValue > 0 && zoomValue <= 200) {
-      setZoom(zoomValue);
-    }
-  };
-
-  const zoomSteps = [50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200];
-
-  const handleTogglePanel = (panelIdToToggle) => {
-    setPanels((prevPanels) =>
-      prevPanels.map((panel) => {
-        if (panel.id === panelIdToToggle) {
-          return { ...panel, isOpened: !panel.isOpened };
-        } else {
-          return { ...panel, isOpened: false };
-        }
-      })
-    );
-  };
-
-  const applySelect = (which) => {
+  const openMobilePanel = (which) => {
     setSelectedItem(which);
     setIsMenuOpen(false);
+    togglePanel(which === "menu" ? "menubar" : which);
+    setIsMobileSidebarOpen(true);
   };
 
+  const goToPreviousPage = () =>
+    setCurrentPage((p) => (p > 1 ? p - 1 : p));
+  const goToNextPage = () =>
+    setCurrentPage((p) => (p < totalPages ? p + 1 : p));
+
   return (
-    <>
-      {/* MOBILE bottom tool: use fixed so it always sticks to viewport bottom */}
+    <div
+      className="fixed bottom-0 left-1/2 z-50 flex h-16.25 w-[calc(100vw-10px)] -translate-x-1/2 items-center justify-center rounded-t-xxl bg-white dark:bg-gray-800 md:hidden"
+      style={{
+        bottom: "calc(env(safe-area-inset-bottom, 0px) + 8px)",
+        boxShadow: "0 -6px 20px rgba(0,0,0,0.08)",
+      }}
+    >
+      {/* popup icons container (positioned above the bar) */}
       <div
-        // md:hidden to hide on desktop, fixed so it's relative to viewport, safe-area handled via style
-        className="md:hidden fixed left-1/2 -translate-x-1/2 w-[calc(100vw-10px)] h-16.25 flex justify-center items-center bg-white dark:bg-gray-800 rounded-t-xxl z-50"
-        style={{
-          // Put it just above the safe area on devices with notch/gesture area.
-          bottom: "calc(env(safe-area-inset-bottom, 0px) + 8px)",
-          // add shadow to separate from content
-          boxShadow: "0 -6px 20px rgba(0,0,0,0.08)",
-        }}
+        className={`absolute bottom-full left-2.5 mb-3 flex flex-col items-center gap-y-3 transition-all duration-300 ease-in-out ${
+          isMenuOpen
+            ? "translate-y-0 opacity-100"
+            : "pointer-events-none translate-y-3 opacity-0"
+        }`}
       >
-        {/* popup icons container (positioned above the bar) */}
-        <div
-          className={`
-            absolute bottom-full left-2.5 mb-3 flex flex-col items-center gap-y-3
-            transition-all duration-300 ease-in-out
-            ${isMenuOpen ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3 pointer-events-none"}
-          `}
+        <button
+          type="button"
+          aria-label="تنظیمات"
+          className={`flex size-11.25 items-center justify-center rounded-xl bg-light-blue text-dark shadow-md dark:bg-blue-600/70 dark:text-white ${
+            selectedItem === "setting"
+              ? "border-2 border-dark-stroke dark:border-gray-100"
+              : ""
+          }`}
+          onClick={() => openMobilePanel("setting")}
         >
-          <div
-            className={`flex items-center justify-center size-11.25 rounded-xl bg-light-blue text-dark dark:text-white dark:bg-blue-600/70 shadow-md ${selectedItem === "setting" ? "border-2 border-dark-stroke dark:border-gray-100" : ""
-              }`}
-            onClick={() => {
-              applySelect("setting");
-              handleTogglePanel("setting");
-            }}
-          >
-            <SettingIcon className="min-w-5 min-h-5 text-black dark:text-white" />
-          </div>
+          <SettingIcon className="min-h-5 min-w-5 text-black dark:text-white" />
+        </button>
 
-          <div
-            className={`flex items-center justify-center size-11.25 rounded-xl bg-light-blue text-dark dark:text-white dark:bg-blue-600/70 shadow-md ${selectedItem === "search" ? "border-2 border-dark-stroke dark:border-gray-100" : ""
-              }`}
-            onClick={() => {
-              applySelect("search");
-              handleTogglePanel("search");
-            }}
-          >
-            <SearchIcon className="min-w-5 min-h-5 text-black dark:text-white" />
-          </div>
+        <button
+          type="button"
+          aria-label="جستجو"
+          className={`flex size-11.25 items-center justify-center rounded-xl bg-light-blue text-dark shadow-md dark:bg-blue-600/70 dark:text-white ${
+            selectedItem === "search"
+              ? "border-2 border-dark-stroke dark:border-gray-100"
+              : ""
+          }`}
+          onClick={() => openMobilePanel("search")}
+        >
+          <SearchIcon className="min-h-5 min-w-5 text-black dark:text-white" />
+        </button>
 
-          <div
-            className={`flex items-center justify-center size-11.25 rounded-xl bg-light-blue text-dark dark:text-white dark:bg-blue-600/70 shadow-md ${selectedItem === "menu" ? "border-2 border-dark-stroke dark:border-gray-100" : ""
-              }`}
-            onClick={() => {
-              applySelect("menu");
-              handleTogglePanel("menubar");
-            }}
-          >
-            <Menubar className="min-w-5 min-h-5 text-black dark:text-white" />
-          </div>
-        </div>
+        <button
+          type="button"
+          aria-label="فهرست کتاب"
+          className={`flex size-11.25 items-center justify-center rounded-xl bg-light-blue text-dark shadow-md dark:bg-blue-600/70 dark:text-white ${
+            selectedItem === "menu"
+              ? "border-2 border-dark-stroke dark:border-gray-100"
+              : ""
+          }`}
+          onClick={() => openMobilePanel("menu")}
+        >
+          <Menubar className="min-h-5 min-w-5 text-black dark:text-white" />
+        </button>
+      </div>
 
-        {/* Controls */}
-        <div className="flex items-center divide-x-2 divide-secondary-gray">
-          <div className="flex items-center pl-6 divide-x-2 divide-secondary-gray">
-            <div className="flex items-center gap-x-4.5 pl-1.5">
-              <div onClick={() => setCurrentPage((p) => (p < totalPages ? p + 1 : p))}>
-                <Forward className="cursor-pointer text-black dark:text-white" />
-              </div>
-              <span className="text-xl font-irancell font-semibold text-black dark:text-white">
-                {convertEnglishToArabic(totalPages)}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-x-3 pr-1.5">
-              <input
-                type="text"
-                className="w-11 h-7.5 text-center rounded-lg inset-shadow-input text-black dark:text-white bg-transparent"
-                value={inputValue}
-                onChange={handlePageChange}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handlePageBlur();
-                }}
-                onFocus={() => setIsInputFocused(true)}
-                onBlur={handlePageBlur}
-              />
-              <div onClick={() => setCurrentPage((p) => (p > 1 ? p - 1 : p))}>
-                <Backward className="cursor-pointer text-black dark:text-white" />
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-x-3 pr-6">
-            <div
-              onClick={() =>
-                setZoom((z) => {
-                  const i = zoomSteps.indexOf(z);
-                  return i < zoomSteps.length - 1 ? zoomSteps[i + 1] : z;
-                })
-              }
+      {/* Controls */}
+      <div className="flex items-center divide-x-2 divide-secondary-gray">
+        <div className="flex items-center divide-x-2 divide-secondary-gray pl-6">
+          <div className="flex items-center gap-x-4.5 pl-1.5">
+            <button
+              type="button"
+              aria-label="صفحه بعد"
+              className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={currentPage >= totalPages}
+              onClick={goToNextPage}
             >
-              <Plus className="cursor-pointer text-black dark:text-white" />
-            </div>
+              <Forward className="text-black dark:text-white" />
+            </button>
+            <span className="text-xl font-irancell font-semibold text-black dark:text-white">
+              {convertEnglishToArabic(totalPages)}
+            </span>
+          </div>
 
+          <div className="flex items-center gap-x-3 pr-1.5">
             <input
               type="text"
-              onChange={handleZoomChange}
-              value={convertEnglishToArabic(zoom ?? "") + "%"}
-              className="w-13.5 h-7.5 text-center font-bold rounded-lg inset-shadow-input text-black dark:text-white bg-transparent"
+              inputMode="numeric"
+              aria-label="شماره صفحه"
+              className="h-7.5 w-11 rounded-lg bg-transparent text-center text-black inset-shadow-input dark:text-white"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }
+              }}
+              onFocus={() => setIsInputFocused(true)}
+              onBlur={commitPageInput}
             />
-
-            <div
-              onClick={() =>
-                setZoom((z) => {
-                  const i = zoomSteps.indexOf(z);
-                  return i > 0 ? zoomSteps[i - 1] : z;
-                })
-              }
+            <button
+              type="button"
+              aria-label="صفحه قبل"
+              className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={currentPage <= 1}
+              onClick={goToPreviousPage}
             >
-              <Minus className="cursor-pointer text-black dark:text-white" />
-            </div>
+              <Backward className="text-black dark:text-white" />
+            </button>
           </div>
         </div>
 
-        <div
-          className={`absolute left-2.5 flex items-center justify-center min-w-11.5 min-h-11.5 rounded-xl cursor-pointer dark:bg-blue-600/70 ${isMenuOpen || selectedItem === "bar" ? "bg-light-blue" : ""
-            }`}
-          onClick={() => setIsMenuOpen((prev) => !prev)}
-        >
-          <HiDotsVertical className="min-w-1.5 min-h-5 text-black dark:text-white" />
+        <div className="flex items-center gap-x-3 pr-6">
+          <button
+            type="button"
+            aria-label="افزایش بزرگنمایی"
+            className="cursor-pointer"
+            onClick={() => setZoom((z) => stepZoom(z, 1))}
+          >
+            <Plus className="text-black dark:text-white" />
+          </button>
+
+          <ZoomInput className="h-7.5 w-13.5 rounded-lg bg-transparent text-center font-bold text-black inset-shadow-input dark:text-white" />
+
+          <button
+            type="button"
+            aria-label="کاهش بزرگنمایی"
+            className="cursor-pointer"
+            onClick={() => setZoom((z) => stepZoom(z, -1))}
+          >
+            <Minus className="text-black dark:text-white" />
+          </button>
         </div>
       </div>
-    </>
+
+      <button
+        type="button"
+        aria-label="ابزارها"
+        aria-expanded={isMenuOpen}
+        className={`absolute left-2.5 flex min-h-11.5 min-w-11.5 cursor-pointer items-center justify-center rounded-xl dark:bg-blue-600/70 ${
+          isMenuOpen || selectedItem === "bar" ? "bg-light-blue" : ""
+        }`}
+        onClick={() => setIsMenuOpen((prev) => !prev)}
+      >
+        <HiDotsVertical className="min-h-5 min-w-1.5 text-black dark:text-white" />
+      </button>
+    </div>
   );
 }
